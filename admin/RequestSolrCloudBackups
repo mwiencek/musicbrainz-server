@@ -281,14 +281,25 @@ sub _query_collections_api
     }
     _debug q(Querying ') . ($uri =~ s/%/%%/gr) . q(');
 
-    my $http_response = $c->lwp->get($uri);
-    if (!$http_response->is_success)
+    my $http_response;
+    my $query_attempts = 0;
+    while (1)
     {
+        $http_response = $c->lwp->get($uri);
+        last if $http_response->is_success;
+
         _error(
             q(Failed HTTP request '%s': Error '%s'),
             $uri =~ s/%/%%/gr,
             $http_response->status_line,
         );
+        # Retry up to 3 times on server errors.
+        if ($http_response->is_server_error && (++$query_attempts) <= 3)
+        {
+            _warn('Retrying in 10 seconds...');
+            sleep 10;
+            next;
+        }
         exit 70; # EX_SOFTWARE
     }
 
